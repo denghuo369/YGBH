@@ -225,7 +225,6 @@ var rule = {
     homeUrl: 'https://api.web.360kan.com/v1/rank?cat=2&size=9',
     detailUrl: 'https://api.web.360kan.com/v1/detail?cat=fyclass&id=fyid',
     searchUrl: 'https://api.so.360kan.com/index?force_v=1&kw=**&from=&pageno=fypage&v_ap=1&tab=all',
-    //url:'https://api.web.360kan.com/v1/filter/list?catid=fyclass&rank=rankhot&cat=&year=&area=&act=&size=35&pageno=fypage&callback=',
     url: 'https://api.web.360kan.com/v1/filter/list?catid=fyclassfyfilter',
     filterable: 1,//是否启用分类筛选,
     filter_url: '{{fl.cateId}}&rank={{fl.by}}&cat={{fl.class}}&year={{fl.year}}&area={{fl.area}}&act={{fl.act}}&size=35&pageno=fypage&callback=',
@@ -819,87 +818,166 @@ var rule = {
                 };
             }
 
-            let html = JSON.parse(fetch(input, fetch_params));
-            let data = html.data;
-            let tilte = data.title;
-            let img = data.cdncover;
-            let year = data.pubdate;
-            let vod_type = data.moviecategory.join(",");
-            let area = data.area.join(",");
-            let director = data.director.join(",");
-            let actor = data.actor.join(",");
-            let content = data.description;
-            
-            let base_vod = {
-                vod_id: input,
-                vod_name: tilte,
-                type_name: vod_type,
-                vod_actor: actor,
-                vod_director: director,
-                vod_content: content,
-                vod_area: area,
-                vod_pic: urljoin2(input, img)
+            // 兼容处理：input 形如 "2$Q4Rxb07lSz0qNn"
+            let __in = "" + input;
+            let __cat = __in.indexOf("$") > -1 ? __in.split("$")[0] : "2";
+            let __id = __in.indexOf("$") > -1 ? __in.split("$")[1] : __in;
+            let __det = "https://api.web.360kan.com/v1/detail?cat=" + __cat + "&id=" + __id;
+
+            let __get = function(u) {
+                let t = "";
+                try {
+                    t = fetch(u);
+                } catch (e) {
+                    try {
+                        t = request(u);
+                    } catch (e2) {
+                        t = "";
+                    }
+                }
+                return t ? ("" + t) : "";
             };
-            
-            // 获取自定义API的播放源
+            let __flat = function(v) {
+                if (!v) return "";
+                if (Object.prototype.toString.call(v) === "[object Array]") return v.join(",");
+                return "" + v;
+            };
+
+            let __data = {};
             try {
-                let dateInfo = getCurrentDateInfo();
-                let encodedTitle = encodeURIComponent(tilte);
-                let searchUrl = "https://m1-a1.cloud.nnpp.vip:2223/api/v/?z=" + dateInfo.z + "&jx=" + encodedTitle + "&s1ig=" + dateInfo.s1ig + "&g=" + dateInfo.g;
-
-                let customResponse = request(searchUrl, {
-                    headers: {
-                        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
-                        'Cookie': 'aliyungf_tc=AQAAAFvyfRtP/AIATUWYDheCsQtZUPVB'
-                    }
-                });
-
-                let customJson = JSON.parse(customResponse);
-                let customPlayLists = {
-                    "自定义源": []  // 直接初始化
-                };
-                 base_vod.vod_name ="111"
-                if(customJson.data && Array.isArray(customJson.data)) {
-                    for(let item of customJson.data) {
-                        if(item.name.includes(tilte) || tilte.includes(item.name)) {
-                            for(let ep of item.source.eps) {
-                                customPlayLists["自定义源"].push(ep.name + "$" + ep.url);
-                            }
-                        }
-                    }
-                }
-
-                // 获取360的播放源
-                let delta = 200;
-                let vod_play = {};
-
-                
-
-                // 合并360和自定义源的播放列表
-                   if(customPlayLists["自定义源"] && customPlayLists["自定义源"].length > 0) {
-                       base_vod.vod_name = "自定义源";
-                       vod_play["自定义源"] = customPlayLists["自定义源"].join("#");
-                   }
-   
-
-                let playUrls = [];
-                let tabs = Object.keys(vod_play);
-
-                tabs.forEach(function(site) {
-                    playUrls.push(vod_play[site]);
-                });
-
-                if (tabs.length > 0) {
-                    let vod_play_from = tabs.join("$$$");
-                    let vod_play_url = playUrls.join("$$$");
-                    base_vod.vod_play_from = vod_play_from;
-                    base_vod.vod_play_url = vod_play_url;
-                }
-            } catch(e) {
-                
+                __data = JSON.parse(__get(__det)).data || {};
+            } catch (e) {
+                __data = {};
             }
 
-            VOD = base_vod;
+            let __title = __data.title || "";
+            let __vod = {
+                vod_id: input,
+                vod_name: __title,
+                type_name: __flat(__data.moviecategory),
+                vod_year: "" + (__data.year || __data.pubdate || ""),
+                vod_area: __flat(__data.area),
+                vod_actor: __flat(__data.actor),
+                vod_director: __flat(__data.director),
+                vod_content: __data.description || "",
+                vod_pic: __data.cdncover || ""
+            };
+
+            let __froms = [];
+            let __urls = [];
+            let __push = function(n, u) {
+                if (u && u.indexOf("http") > -1) {
+                    __froms.push(n);
+                    __urls.push(u);
+                }
+            };
+
+            // 一、自定义接口（nnpp.vip），签名 z 只随"日期"变化，预计算表避免依赖 md5
+            let __zt = {
+                1: "7468d5aae4ba551a0069655a67105999",
+                2: "0814d5a17095bfc3591ccc6d13e19f58",
+                3: "31c496f82ffd897502f58e71c7150edf",
+                4: "5117f1b038516d559d873674092a53e5",
+                5: "e090d9a71dfabaeefd49ff1c6afcdfae",
+                6: "a037c5fdaf8efe76bea2b4964f7b3810",
+                7: "15a40fd4c6c6019f8f3dba73ff9242f8",
+                8: "245ecfc77272f060ba74f70aac2cb805",
+                9: "1030abade6431f748eb120d39e107603",
+                10: "5d855143e6fd5d1a252ac6c34b2b7e0f",
+                11: "631b5f669923a20dae94bf2c5b7bd50e",
+                12: "3ce9fd29ae903eedd5c05c128a206681",
+                13: "d48dca120c2cb81c11cfa6eca509066d",
+                14: "22423808d4caf1c00927b1f988f8e61b",
+                15: "1c8af15f8706ec379353f8b04d2b4c3a",
+                16: "13b8fbe74943e18e4f7752b97a2e1aa7",
+                17: "2d1bfc246274e9ce26ef8b729154cfcb",
+                18: "27a9e6d51c8cbc2e461c2bc5eef2481f",
+                19: "07fa0067c4f80182e4fb21ff29a86f87",
+                20: "f132c044a68b5a642e89f9157518addb",
+                21: "f5917cff1d8f2dc50c8e6bf1773e207d",
+                22: "80cbcae8041527fc77204d82c3c725fd",
+                23: "c09c0e4fab25d3ab91d937a0e01780e7",
+                24: "7d7db2f324b1af7fae89ca76e6e863eb",
+                25: "02268e51de6c56b0da64d31ca1928446",
+                26: "e8e56ecaca35c6229baa93884b6b7323",
+                27: "bc901a8b3b752896e398a102cdbc5654",
+                28: "b413af76b43b1a0abc231718862417e2",
+                29: "924269ba54ab81a99a45abc5bab03192",
+                30: "4bbcd9c68c6625b5432721b6290ec694",
+                31: "25ae68c96cbd3899b28768aa1da17cc6"
+            };
+
+            if (__title) {
+                try {
+                    let __now = new Date();
+                    let __bj = new Date(__now.getTime() + (480 + __now.getTimezoneOffset()) * 60000);
+                    let __z = __zt[__bj.getUTCDate()] || "";
+                    let __s1ig = __bj.getUTCDay() + 11397;
+                    let __g = "" + Math.floor(Math.random() * 1000000);
+                    let __sn = "https://m1-a1.cloud.nnpp.vip:2223/api/v/?z=" + __z + "&jx=" + encodeURIComponent(__title) + "&s1ig=" + __s1ig + "&g=" + __g;
+                    let __sj = JSON.parse(__get(__sn));
+                    let __dl = (__sj && __sj.data) || [];
+                    let __kt = ("" + __title).split(" ").join("");
+                    for (let i = 0; i < __dl.length; i++) {
+                        let __nm = ("" + (__dl[i].name || "")).split(" ").join("");
+                        if (__nm.indexOf(__kt) > -1 || __kt.indexOf(__nm) > -1) {
+                            let __eps = (__dl[i].source && __dl[i].source.eps) || [];
+                            let __items = [];
+                            for (let k = 0; k < __eps.length; k++) {
+                                if (__eps[k] && __eps[k].url) {
+                                    __items.push((__eps[k].name || ("第" + (k + 1) + "集")) + "$" + __eps[k].url);
+                                }
+                            }
+                            if (__items.length) __push("自定义源", __items.join("#"));
+                            break;
+                        }
+                    }
+                } catch (e) {}
+            }
+
+            // 二、自定义接口没结果时，用采集站兜底（直连 m3u8）
+            if (__froms.length === 0 && __title) {
+                let __key = ("" + __title).split(" ").join("");
+                let __cms = [
+                    ["魔都", "https://caiji.moduapi.cc/api.php/provide/vod/"],
+                    ["虎牙", "https://www.huyaapi.com/api.php/provide/vod/"],
+                    ["非凡", "http://ffzy.tv/api.php/provide/vod/"],
+                    ["光速", "https://api.guangsuapi.com/api.php/provide/vod/"]
+                ];
+                for (let c = 0; c < __cms.length; c++) {
+                    if (__froms.length >= 2) break;
+                    try {
+                        let __j = JSON.parse(__get(__cms[c][1] + "?ac=videolist&wd=" + encodeURIComponent(__title) + "&pg=1"));
+                        let __list = __j.list || [];
+                        let __hit = null;
+                        for (let i = 0; i < __list.length; i++) {
+                            if (("" + __list[i].vod_name).split(" ").join("") === __key) {
+                                __hit = __list[i];
+                                break;
+                            }
+                        }
+                        if (!__hit && __list.length) __hit = __list[0];
+                        if (__hit) {
+                            let __groups = ("" + __hit.vod_play_url).split("$$$");
+                            let __pick = -1;
+                            for (let g = 0; g < __groups.length; g++) {
+                                if (__groups[g].indexOf(".m3u8") > -1) {
+                                    __pick = g;
+                                    break;
+                                }
+                            }
+                            if (__pick < 0 && __groups.length) __pick = 0;
+                            if (__pick > -1) __push("直连·" + __cms[c][0], __groups[__pick]);
+                        }
+                    } catch (e) {}
+                }
+            }
+
+            if (__froms.length) {
+                __vod.vod_play_from = __froms.join("$$$");
+                __vod.vod_play_url = __urls.join("$$$");
+            }
+            VOD = __vod;
             `,
     // ... existing code ...
     //二级: `js:let html=JSON.parse(fetch(input,fetch_params));let data=html.data;let tilte=data.title;let img=data.cdncover;let vod_type=data.moviecategory.join(",");let area=data.area.join(",");let director=data.director.join(",");let actor=data.actor.join(",");let content=data.description;let base_vod={vod_id:input,vod_name:tilte,type_name:vod_type,vod_actor:actor,vod_director:director,vod_content:content,vod_remarks:area,vod_pic:urljoin2(input,img)};let delta=200;let vod_play={};let sites=data.playlink_sites;sites.forEach(function(site){let playList="";let vodItems=[];if(data.allupinfo){let total=parseInt(data.allupinfo[site]);for(let j=1;j<total;j+=delta){let end=Math.min(total,j+delta-1);let url2=buildUrl(input,{start:j,end:end,site:site});let vod_data=JSON.parse(fetch(url2),fetch_params).data;if(vod_data.allepidetail){vod_data=vod_data.allepidetail[site];vod_data.forEach(function(item,index){vodItems.push((item.playlink_num||"")+"$"+urlDeal(item.url||""))})}else{vod_data=vod_data.defaultepisode;vod_data.forEach(function(item,index){vodItems.push((item.period||"")+(item.name||"")+"$"+urlDeal(item.url)||"")})}}}else{let item=data.playlinksdetail[site];vodItems.push((item.sort||"")+"$"+urlDeal(item.default_url||""))}if(vodItems.length>0){playList=vodItems.join("#")}if(playList.length<1){return}vod_play[site]=playList});let tabs=Object.keys(vod_play);let playUrls=[];for(let id in tabs){print("id:"+id);playUrls.push(vod_play[tabs[id]])}if(tabs.length>0){let vod_play_from=tabs.join("$$$");let vod_play_url=playUrls.join("$$$");base_vod.vod_play_from=vod_play_from;base_vod.vod_play_url=vod_play_url;try{let __dbg=[];tabs.forEach(function(t){let arr=(vod_play[t]||"").split("#");__dbg.push(t+": "+arr.slice(0,3).join(" | "))});print("DEBUG_EPISODES: "+__dbg.join(" || "))}catch(e){print("DEBUG_EPISODES_ERR:"+e.message)}}VOD=base_vod;`,
