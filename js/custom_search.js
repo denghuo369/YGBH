@@ -818,11 +818,26 @@ var rule = {
                 };
             }
 
-            // 兼容处理：input 形如 "2$Q4Rxb07lSz0qNn"
+            // drpy2 传给二级的 input 是 detailUrl 拼好的"完整接口地址"（fyclass/fyid 已代入），
+            // 而收藏、历史、某些分支会传回 "2$Q4Rxb..." 形式，两种都要兼容
             let __in = "" + input;
-            let __cat = __in.indexOf("$") > -1 ? __in.split("$")[0] : "2";
-            let __id = __in.indexOf("$") > -1 ? __in.split("$")[1] : __in;
-            let __det = "https://api.web.360kan.com/v1/detail?cat=" + __cat + "&id=" + __id;
+            let __cat = "";
+            let __id = "";
+            if (__in.indexOf("http") === 0) {
+                let __qs = __in.indexOf("?") > -1 ? __in.substring(__in.indexOf("?") + 1) : "";
+                let __segs = __qs.split("&");
+                for (let i = 0; i < __segs.length; i++) {
+                    if (__segs[i].indexOf("cat=") === 0) __cat = __segs[i].substring(4);
+                    if (__segs[i].indexOf("id=") === 0) __id = __segs[i].substring(3);
+                }
+            } else if (__in.indexOf("$") > -1) {
+                let __sp = __in.split("$");
+                __cat = __sp[0];
+                __id = __sp[1];
+            } else {
+                __id = __in;
+            }
+            let __det = __in.indexOf("http") === 0 ? __in : ("https://api.web.360kan.com/v1/detail?cat=" + __cat + "&id=" + __id);
 
             let __get = function(u) {
                 let t = "";
@@ -852,7 +867,7 @@ var rule = {
 
             let __title = __data.title || "";
             let __vod = {
-                vod_id: input,
+                vod_id: (__cat !== "" && __id !== "") ? (__cat + "$" + __id) : input,
                 vod_name: __title,
                 type_name: __flat(__data.moviecategory),
                 vod_year: "" + (__data.year || __data.pubdate || ""),
