@@ -117,12 +117,38 @@ var rule = {
             }
         }
 
-        let __url = "https://m1-a1.cloud.nnpp.vip:2223/api/v/?z=" + __z + "&s1ig=" + __s1ig + "&g=" + __g + "&jx=" + encodeURIComponent(__name);
-        let __d = {};
-        try {
-            __d = JSON.parse(fetch(__url));
-        } catch (e) {
-            __d = {};
+        // ---- 片名降级：原名 → 去掉“第X季/部/期” → 前4字，最多问 3 次 ----
+        let __base = "https://m1-a1.cloud.nnpp.vip:2223/api/v/?z=" + __z + "&s1ig=" + __s1ig + "&g=" + __g;
+        let __cands = [__name];
+        let __s1 = __name.replace(/\s*第[0-9一二三四五六七八九十]+[季部期]/g, "").split(" ").join("");
+        if (__s1 && __s1 !== __name) __cands.push(__s1);
+        let __s2 = __name.split(" ").join("");
+        if (__s2.length > 4) {
+            __cands.push(__s2.substring(0, 4));
+        }
+
+        let __hit = null;
+        for (let c = 0; c < __cands.length; c++) {
+            let __c = __cands[c];
+            if (!__c) continue;
+            let __d = {};
+            try {
+                __d = JSON.parse(fetch(__base + "&jx=" + encodeURIComponent(__c)));
+            } catch (e) {
+                __d = {};
+            }
+            // 搜不到时接口会回落成 type=home 的整页推荐，必须排除
+            if (!__d.data || ("" + __d.type) === "home") continue;
+            let __key = __c.split(" ").join("");
+            for (let i = 0; i < __d.data.length; i++) {
+                let __nm = ("" + (__d.data[i].name || "")).split(" ").join("");
+                if (__nm === __key || __nm === __name.split(" ").join("")) {
+                    __hit = __d.data[i];
+                    break;
+                }
+            }
+            if (!__hit && __d.data[0]) __hit = __d.data[0];
+            if (__hit) break;
         }
 
         let __vod = {
@@ -136,19 +162,6 @@ var rule = {
             vod_director: "",
             vod_content: __name
         };
-
-        let __hit = null;
-        if (__d.data && ("" + __d.type) !== "home") {
-            let __key = __name.split(" ").join("");
-            for (let i = 0; i < __d.data.length; i++) {
-                let __nm = ("" + (__d.data[i].name || "")).split(" ").join("");
-                if (__nm === __key) {
-                    __hit = __d.data[i];
-                    break;
-                }
-            }
-            if (!__hit) __hit = __d.data[0];
-        }
 
         if (__hit) {
             let __eps = (__hit.source && __hit.source.eps) || [];
