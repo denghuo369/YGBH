@@ -1,5 +1,5 @@
 {
-  "spider": "https://ghfast.top/https://raw.githubusercontent.com/denghuo369/YGBH/main/jar/0606.jar;md5;3A017244A8B8691E10152BBCA9C4DE6F",
+  "spider": "./jar/0606.jar;md5;3A017244A8B8691E10152BBCA9C4DE6F",
   "sites": [
     {
       "key": "drpy_js_荐片",
@@ -13,7 +13,7 @@
       "name": "360影视",
       "type": 3,
       "api": "./lib/drpy2.min.js",
-      "ext": "./js/360影视.js"
+      "ext": "./js/site_360.js"
     },
     {
       "key": "custom_video_search",
